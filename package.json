@@ -5,6 +5,7 @@
   "description": "LATER - The economy of procrastination. Personal economic intelligence and action application.",
   "scripts": {
     "dev": "next dev",
+    "postinstall": "prisma generate",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
