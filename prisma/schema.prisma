@@ -1,0 +1,354 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// All monetary amounts are stored as integer minor units (paise for INR).
+// Example: Rs 1,250.50 is stored as 125050. This avoids floating point drift.
+
+model User {
+  id        String   @id @default(cuid())
+  email     String?  @unique
+  name      String   @default("Local User")
+  isLocal   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  settings          UserSettings?
+  tasks             Task[]
+  taskEvents        TaskEvent[]
+  valuations        Valuation[]
+  evidence          Evidence[]
+  actionPlans       ActionPlan[]
+  deliverables      Deliverable[]
+  completionRecords CompletionRecord[]
+  recurrences       Recurrence[]
+  dailyBudgets      DailyBudget[]
+  aiAnalyses        AIAnalysis[]
+  reminders         Reminder[]
+}
+
+model UserSettings {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currency              String   @default("INR")
+  timezone              String   @default("Asia/Kolkata")
+  availableMinutesPerDay Int     @default(60)
+  energyPreference      String   @default("medium")
+  hourlyValueMinor      Int?
+  workStartHour         Int      @default(9)
+  workEndHour           Int      @default(21)
+  ttsLanguageCode       String   @default("en-IN")
+  ttsSpeaker            String?
+  briefIncludeNarration Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+// Lifecycle status: open | in_progress | blocked | waiting | completed | partially_completed | abandoned
+// Economic state:   liability | at_risk | in_progress | asset | written_off
+// Category:         everyday_life | finance_bills | health_fitness | study_learning | career |
+//                   relationships | home | business_professional | other
+model Task {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title            String
+  description      String    @default("")
+  category         String    @default("other")
+  status           String    @default("open")
+  economicState    String    @default("liability")
+  deadline         DateTime?
+  estimatedMinutes Int?
+  actualMinutes    Int       @default(0)
+  urgencyOverride  Int?
+  importance       Int?
+  energyRequired   String?
+  actionable       Boolean   @default(true)
+  delayingHasCost  Boolean?
+  decision         String?
+
+  dependenciesNote String?
+  blockers         String?
+  missingInfo      String?
+  potentialOutcomes String?
+
+  source           String    @default("manual")
+  sourceText       String?
+  isIllustrative   Boolean   @default(false)
+
+  overrideScore    Float?
+  overrideReason   String?
+
+  postponeCount    Int       @default(0)
+  lastPostponedAt  DateTime?
+  completedAt      DateTime?
+  abandonedAt      DateTime?
+  lastActivityAt   DateTime  @default(now())
+
+  aiSummary        String?
+  aiAnalysisJson   String?
+  aiAnalyzedAt     DateTime?
+  aiInputHash      String?
+  aiSource         String?
+
+  recurrenceId     String?
+  recurrence       Recurrence? @relation(fields: [recurrenceId], references: [id], onDelete: SetNull)
+  occurrenceKey    String?
+
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  valuations        Valuation[]
+  events            TaskEvent[]
+  evidence          Evidence[]
+  actionPlans       ActionPlan[]
+  deliverables      Deliverable[]
+  completionRecords CompletionRecord[]
+  reminders         Reminder[]
+  dependencies      TaskDependency[] @relation("DependentTask")
+  dependents        TaskDependency[] @relation("PrerequisiteTask")
+
+  @@unique([recurrenceId, occurrenceKey])
+  @@index([userId, status])
+  @@index([userId, deadline])
+  @@index([userId, category])
+  @@index([economicState])
+}
+
+model TaskDependency {
+  id          String   @id @default(cuid())
+  taskId      String
+  task        Task     @relation("DependentTask", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnId String
+  dependsOn   Task     @relation("PrerequisiteTask", fields: [dependsOnId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([taskId, dependsOnId])
+  @@index([dependsOnId])
+}
+
+model TaskEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  type      String
+  message   String?
+  data      String?
+  actor     String   @default("user")
+  createdAt DateTime @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model Valuation {
+  id                     String   @id @default(cuid())
+  userId                 String
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId                 String
+  task                   Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  version                Int
+  isCurrent              Boolean  @default(true)
+  currency               String   @default("INR")
+  confirmedPenaltyMinor  Int      @default(0)
+  potentialLossMinor     Int      @default(0)
+  lossProbability        Float    @default(0)
+  confirmedBenefitMinor  Int      @default(0)
+  potentialBenefitMinor  Int      @default(0)
+  successProbability     Float    @default(0)
+  completionCostMoneyMinor Int    @default(0)
+  estimatedMinutes       Int?
+  timeOverheadMinutes    Int      @default(0)
+  mentalLoad             Int      @default(0)
+  energyRequired         String?
+  dailyDelayCostMinor    Int      @default(0)
+  delayRiskProbabilityPerDay Float @default(0)
+  dailyEffortIncreaseMinutes Int  @default(0)
+  delayUpsideDecayPerDay Float    @default(0)
+  upsideLostAfterDeadline Boolean @default(false)
+  confidence             Float    @default(0.6)
+  assumptions            String?
+  source                 String   @default("user")
+  isIllustrative         Boolean  @default(false)
+  createdAt              DateTime @default(now())
+
+  @@unique([taskId, version])
+  @@index([taskId, isCurrent])
+  @@index([userId])
+}
+
+model Evidence {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId        String?
+  task          Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  kind          String   @default("text")
+  title         String
+  filename      String?
+  mimeType      String?
+  sizeBytes     Int?
+  contentText   String?
+  extractedJson String?
+  source        String   @default("manual")
+  status        String   @default("stored")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([taskId])
+  @@index([userId, createdAt])
+}
+
+model ActionPlan {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId         String
+  task           Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  version        Int
+  isCurrent      Boolean  @default(true)
+  summary        String
+  firstAction    String
+  steps          String
+  totalMinutes   Int      @default(0)
+  source         String   @default("local")
+  model          String?
+  createdAt      DateTime @default(now())
+
+  @@unique([taskId, version])
+  @@index([taskId, isCurrent])
+}
+
+model Deliverable {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId       String
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  type         String
+  title        String
+  content      String
+  instructions String?
+  status       String   @default("draft")
+  source       String   @default("local")
+  model        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([taskId, createdAt])
+  @@index([userId])
+}
+
+model CompletionRecord {
+  id                          String   @id @default(cuid())
+  userId                      String
+  user                        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId                      String
+  task                        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  outcome                     String
+  occurredAt                  DateTime @default(now())
+  actualMinutes               Int?
+  verifiedValueMinor          Int      @default(0)
+  timeSavedMinutes            Int      @default(0)
+  opportunitiesUnlocked       Int      @default(0)
+  reusableAssets              Int      @default(0)
+  mentalLoadReduced           Int      @default(0)
+  verifiedOutcome             String?
+  notes                       String?
+  reason                      String?
+  estimatedMinutesSnapshot    Int?
+  expectedUpsideSnapshotMinor Int?
+  expectedRiskSnapshotMinor   Int?
+  confirmedPenaltySnapshotMinor Int?
+  isIllustrative              Boolean  @default(false)
+  isVoided                    Boolean  @default(false)
+  createdAt                   DateTime @default(now())
+
+  @@index([taskId, occurredAt])
+  @@index([userId, occurredAt])
+}
+
+model Recurrence {
+  id                  String   @id @default(cuid())
+  userId              String
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title               String
+  description         String   @default("")
+  category            String   @default("other")
+  frequency           String   @default("monthly")
+  interval            Int      @default(1)
+  dayOfWeek           Int?
+  dayOfMonth          Int?
+  nextRunAt           DateTime
+  lastRunAt           DateTime?
+  active              Boolean  @default(true)
+  estimatedMinutes    Int?
+  deadlineOffsetDays  Int      @default(0)
+  valuationTemplate   String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  tasks               Task[]
+
+  @@index([userId, active, nextRunAt])
+}
+
+model DailyBudget {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date             DateTime
+  dayKey           String
+  availableMinutes Int
+  energyLevel      String   @default("medium")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, dayKey])
+  @@index([userId, date])
+}
+
+model AIAnalysis {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId       String?
+  kind         String
+  model        String
+  inputHash    String
+  inputExcerpt String?
+  outputJson   String?
+  status       String   @default("ok")
+  error        String?
+  tokensIn     Int?
+  tokensOut    Int?
+  createdAt    DateTime @default(now())
+
+  @@index([taskId, kind, inputHash])
+  @@index([userId, kind, createdAt])
+}
+
+model Reminder {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId    String?
+  task      Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  type      String    @default("custom")
+  message   String
+  remindAt  DateTime
+  status    String    @default("scheduled")
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId, status, remindAt])
+  @@index([taskId])
+}

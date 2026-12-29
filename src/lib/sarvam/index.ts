@@ -1,0 +1,11 @@
+export { getSarvamStatus, configurationRequiredMessage } from "@/lib/sarvam/status";
+export { getServiceAvailability, isServiceAvailable, requireService, getSarvamConfig } from "@/lib/sarvam/config";
+export type { SarvamService, ServiceAvailability } from "@/lib/sarvam/config";
+export { sarvamRequest, extractSarvamErrorMessage } from "@/lib/sarvam/client";
+export { llmJson, llmExtractTasks, llmAnalyzeTask, llmGeneratePlan, llmGenerateDeliverable, llmNarrateBrief } from "@/lib/sarvam/llm";
+export { prismDecide, prismAssessTask } from "@/lib/sarvam/prism";
+export { transcribeAudio } from "@/lib/sarvam/speech";
+export { synthesizeSpeech, splitTextForTts } from "@/lib/sarvam/tts";
+export { extractDocumentFields, normalizeDocumentExtraction, DOCUMENT_EXTRACTION_SCHEMA } from "@/lib/sarvam/document";
+export type { DocumentExtraction, ExtractDocumentResult } from "@/lib/sarvam/document";
+export type { PrismTaskAssessment, PrismTaskState } from "@/lib/sarvam/prism";
